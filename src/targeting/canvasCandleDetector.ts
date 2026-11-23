@@ -259,6 +259,7 @@ export function detectLatestCandleBody(
     candidate.capped = isCapped(candidate, runs, o) || isDashSegment(candidate, runs, o);
   }
   markHistograms(candidates, o);
+  markTextLines(candidates, o);
 
   const eligible = candidates.filter((c) => !c.capped && !c.histogram);
   if (eligible.length === 0) return null;
@@ -910,6 +911,37 @@ function isDashSegment(c: Candidate, runs: Runs, o: Resolved): boolean {
 }
 
 /**
+ * Labels drawn in the candle colors (high/low markers, last-price notes)
+ * rasterize into glyph strokes that share one top row and one height and sit
+ * a few pixels apart. Four or more such strokes in a tight row are text.
+ * Candles practically never share both their top and their height across
+ * neighbors, and flat-market dojis are too short to qualify.
+ */
+function markTextLines(candidates: Candidate[], o: Resolved): void {
+  const minTextHeight = Math.round(4 * o.dpr);
+  const maxTextHeight = Math.round(20 * o.dpr);
+  const bands = new Map<string, Candidate[]>();
+  for (const c of candidates) {
+    if (c.h < minTextHeight || c.h > maxTextHeight || c.w > c.h * 1.5) continue;
+    const key = `${c.y}:${c.h}`;
+    const band = bands.get(key);
+    if (band) band.push(c);
+    else bands.set(key, [c]);
+  }
+  for (const band of bands.values()) {
+    if (band.length < 4) continue;
+    band.sort((a, b) => a.x - b.x);
+    let start = 0;
+    for (let i = 1; i <= band.length; i += 1) {
+      const gap = i < band.length ? band[i].x - (band[i - 1].x + band[i - 1].w) : Number.POSITIVE_INFINITY;
+      if (gap <= Math.max(band[i - 1].h, 6 * o.dpr)) continue;
+      if (i - start >= 4) for (let k = start; k < i; k += 1) band[k].capped = true;
+      start = i;
+    }
+  }
+}
+
+/**
  * Charts that paint their price axis into the same bitmap stop their
  * horizontal gridlines at the plot's right edge. When several distinct neutral
  * gridlines end at one shared x well before the bitmap edge, everything to its
@@ -1140,8 +1172,12 @@ function dominantWidth(candidates: readonly Candidate[], o: Resolved): number {
   const weights = new Map<number, number>();
   for (const c of candidates) {
     if (!c.strong) continue;
-    const weight = 1 + clamp((c.wickUp + c.wickDown) / (3 * o.dpr), 0, 2)
-      + clamp(c.h / (6 * o.dpr), 0, 2);
+    // Weight by body size as well as evidence. Text strokes and line
+    // fragments can outnumber the candles on a zoomed-in chart, but they are
+    // far smaller than real bodies.
+    const evidence = 1 + clamp((c.wickUp + c.wickDown) / (3 * o.dpr), 0, 2);
+    const size = clamp(Math.sqrt(c.w * c.h) / o.dpr, 1, 24);
+    const weight = evidence * size;
     weights.set(c.w, (weights.get(c.w) ?? 0) + weight);
   }
   // Pool neighbors so an antialiased ±1 width variation reinforces the mode.

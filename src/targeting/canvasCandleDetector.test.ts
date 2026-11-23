@@ -271,3 +271,31 @@ describe("detectLatestCandleBody: volume pane directly below the price pane", ()
     expect(exact / seeds).toBeGreaterThanOrEqual(0.85);
   }, 60_000);
 });
+
+describe("detectLatestCandleBody: labels in the candle colors", () => {
+  // Toss paints high/low notes such as "47,701원 (+0.08%, 11.23 17:38)" in
+  // the down color right next to the newest candles. On a zoomed-in chart
+  // the glyph strokes outnumber the candles and must not win.
+  it.each([
+    { candles: 8, glyphs: 30 },
+    { candles: 6, glyphs: 40 },
+    { candles: 5, glyphs: 24 },
+  ])("ignores a $glyphs-glyph label beside $candles wide candles", ({ candles, glyphs }) => {
+    const scene = new Scene(700, 400, [24, 25, 30]);
+    const blue: Rgb = [49, 130, 246];
+    const red: Rgb = [240, 68, 82];
+    let last = { x: 0, y: 0, height: 0 };
+    for (let i = 0; i < candles; i += 1) {
+      const x = 200 + i * 33;
+      const top = 150 + i * 6;
+      const height = 10 + ((i * 7) % 18);
+      scene.candle(x, top, height, i % 3 === 0 ? red : blue, top - 6, top + height + 6, 24);
+      last = { x, y: top, height };
+    }
+    for (let g = 0, x = last.x - 60; g < glyphs; g += 1, x += 7) {
+      scene.rect(x, 240, 2, 10, blue).rect(x + 4, 240, 2, 10, blue);
+    }
+    const detection = detectLatestCandleBody(scene.bitmap, { trustedPriceCanvas: true });
+    expect(detection?.bodyRect).toEqual({ x: last.x, y: last.y, width: 24, height: last.height });
+  });
+});
