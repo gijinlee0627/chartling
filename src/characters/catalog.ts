@@ -6,6 +6,8 @@ export interface CharacterPackCatalogEntry {
   readonly id: CharacterId;
   readonly label: string;
   readonly shortLabel: string;
+  /** Korean display name used by the controller. */
+  readonly koLabel: string;
   readonly glyph: string;
   readonly path: string;
 }
@@ -15,6 +17,7 @@ export const CHARACTER_PACK_CATALOG: readonly CharacterPackCatalogEntry[] = [
     id: "default",
     label: "Pip",
     shortLabel: "PIP",
+    koLabel: "핍",
     glyph: "◆",
     path: "characters/default"
   },
@@ -22,6 +25,7 @@ export const CHARACTER_PACK_CATALOG: readonly CharacterPackCatalogEntry[] = [
     id: "cat",
     label: "Cat",
     shortLabel: "CAT",
+    koLabel: "고양이",
     glyph: "▲",
     path: "characters/cat"
   },
@@ -29,6 +33,7 @@ export const CHARACTER_PACK_CATALOG: readonly CharacterPackCatalogEntry[] = [
     id: "guinea-pig",
     label: "Guinea pig",
     shortLabel: "GUINEA",
+    koLabel: "기니피그",
     glyph: "●",
     path: "characters/guinea-pig"
   },
@@ -36,6 +41,7 @@ export const CHARACTER_PACK_CATALOG: readonly CharacterPackCatalogEntry[] = [
     id: "dog",
     label: "Dog",
     shortLabel: "DOG",
+    koLabel: "강아지",
     glyph: "■",
     path: "characters/dog"
   }

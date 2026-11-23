@@ -1,9 +1,9 @@
 import type { CompanionMode } from "../storage/settings";
 
 const MODES: ReadonlyArray<{ value: CompanionMode; label: string; glyph: string }> = [
-  { value: "long", label: "LONG", glyph: "↑" },
-  { value: "idle", label: "IDLE", glyph: "•" },
-  { value: "short", label: "SHORT", glyph: "↓" }
+  { value: "long", label: "롱", glyph: "↑" },
+  { value: "idle", label: "대기", glyph: "·" },
+  { value: "short", label: "숏", glyph: "↓" }
 ];
 
 interface ModeSelectorProps {
@@ -13,7 +13,7 @@ interface ModeSelectorProps {
 
 export function ModeSelector({ value, onChange }: ModeSelectorProps) {
   return (
-    <div className="mode-selector" role="radiogroup" aria-label="Character animation">
+    <div className="mode-selector" role="radiogroup" aria-label="캐릭터 동작">
       {MODES.map((mode) => (
         <button
           key={mode.value}

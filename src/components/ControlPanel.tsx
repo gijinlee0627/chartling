@@ -52,12 +52,18 @@ function formatMultiplier(value: number): string {
   return `${Number(value.toFixed(2))}×`;
 }
 
-function trackingLabel(status: TrackingUiStatus, hasTarget: boolean): string {
-  if (hasTarget) return "LATEST CANDLE BODY LOCKED";
-  if (status === "paused") return "AUTO FOLLOW PAUSED";
-  if (status === "scanning") return "SCANNING CHART";
-  if (status === "unsupported") return "CHART READ NOT SUPPORTED";
-  return "CANDLE BODY NOT FOUND";
+function statusLabel(
+  hydrated: boolean,
+  attached: boolean,
+  status: TrackingUiStatus,
+  hasTarget: boolean,
+): { text: string; tone: "live" | "search" | "idle" | "error" } {
+  if (!hydrated) return { text: "준비 중", tone: "idle" };
+  if (!attached) return { text: "자유 이동", tone: "idle" };
+  if (hasTarget) return { text: "추적 중", tone: "live" };
+  if (status === "unsupported") return { text: "지원 안 됨", tone: "error" };
+  if (status === "not-found") return { text: "캔들 없음", tone: "search" };
+  return { text: "찾는 중", tone: "search" };
 }
 
 export function ControlPanel({
@@ -122,11 +128,13 @@ export function ControlPanel({
     event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
+  const status = statusLabel(hydrated, settings.attached, trackingStatus, hasTarget);
+
   return (
     <section
       className={`control-panel${settings.controllerCollapsed ? " is-collapsed" : ""}`}
       style={{ left: settings.controllerPosition.x, top: settings.controllerPosition.y }}
-      aria-label="Chartling controls"
+      aria-label="Chartling 설정"
     >
       <div
         className="panel-header"
@@ -135,29 +143,29 @@ export function ControlPanel({
         onPointerUp={finishPanelDrag}
         onPointerCancel={finishPanelDrag}
       >
-        <div className="brand-mark" aria-hidden="true">
-          <span className="brand-eye" />
-          <span className="brand-eye" />
-        </div>
-        <div className="panel-title-wrap">
-          <strong className="panel-title">CHARTLING</strong>
-          <span className="panel-subtitle">
-            {!hydrated
-              ? "WAKING UP…"
-              : settings.attached
-                ? hasTarget ? "AUTO MAGNET LOCKED" : "AUTO SEARCHING…"
-                : "FREE ROAM"}
-          </span>
-        </div>
+        <strong className="panel-title">Chartling</strong>
+        <span className={`status-pill is-${status.tone}`} role="status">
+          <span className="status-dot" aria-hidden="true" />
+          {status.text}
+        </span>
         <button
           type="button"
           className="icon-button collapse-button"
-          aria-label={settings.controllerCollapsed ? "Expand controls" : "Collapse controls"}
+          aria-label={settings.controllerCollapsed ? "설정 펼치기" : "설정 접기"}
           aria-expanded={!settings.controllerCollapsed}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={onToggleCollapsed}
         >
-          {settings.controllerCollapsed ? "+" : "−"}
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+            <path
+              d={settings.controllerCollapsed ? "M3 4.5 6 7.5 9 4.5" : "M3 7.5 6 4.5 9 7.5"}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
       </div>
 
@@ -173,45 +181,25 @@ export function ControlPanel({
 
           <ModeSelector value={settings.mode} onChange={onModeChange} />
 
-          <div
-            className="target-status"
-            data-ready={hasTarget ? "true" : "false"}
-            data-state={trackingStatus}
-          >
-            <span className="status-pixel" aria-hidden="true" />
-            <span>{trackingLabel(trackingStatus, hasTarget)}</span>
-            {hasTarget && (
-              <output className="tracking-confidence">
-                {Math.round(trackingConfidence * 100)}%
-              </output>
-            )}
-          </div>
-
-          <div className="tracking-detail">
-            <span>{adapterName ?? "VISIBLE CHART"}</span>
-            <span>
-              {trackingDirection === "up" ? "BULL BODY" : trackingDirection === "down" ? "BEAR BODY" : "WICKS IGNORED"}
-            </span>
-          </div>
-
-          <div className="target-actions auto-target-actions">
+          <div className="settings-list">
             <button
               type="button"
-              className={`action-button attach-button auto-follow-button${settings.attached ? " is-attached" : ""}`}
-              aria-pressed={settings.attached}
+              role="switch"
+              aria-checked={settings.attached}
+              className="setting-row switch-row"
               onClick={onToggleAttachment}
             >
-              <span aria-hidden="true">{settings.attached ? "◆" : "◇"}</span>
-              {settings.attached ? "AUTO FOLLOW · ON" : "AUTO FOLLOW · OFF"}
-            </button>
-          </div>
-
-          <div className="tuning-grid">
-            <label className="range-control">
-              <span className="range-label">
-                <span>SCALE</span>
-                <output>{formatMultiplier(settings.scale)}</output>
+              <span className="setting-text">
+                <span className="setting-label">자동 따라가기</span>
+                <span className="setting-hint">최신 캔들에 붙어 움직여요</span>
               </span>
+              <span className={`switch${settings.attached ? " is-on" : ""}`} aria-hidden="true">
+                <span className="switch-knob" />
+              </span>
+            </button>
+
+            <label className="setting-row range-row">
+              <span className="setting-label">크기</span>
               <input
                 type="range"
                 min={CHARACTER_SCALE_MIN}
@@ -220,12 +208,11 @@ export function ControlPanel({
                 value={settings.scale}
                 onChange={(event) => onScaleChange(Number(event.target.value))}
               />
+              <output className="setting-value">{formatMultiplier(settings.scale)}</output>
             </label>
-            <label className="range-control">
-              <span className="range-label">
-                <span>SPEED</span>
-                <output>{formatMultiplier(settings.speed)}</output>
-              </span>
+
+            <label className="setting-row range-row">
+              <span className="setting-label">속도</span>
               <input
                 type="range"
                 min="0.5"
@@ -234,53 +221,58 @@ export function ControlPanel({
                 value={settings.speed}
                 onChange={(event) => onSpeedChange(Number(event.target.value))}
               />
+              <output className="setting-value">{formatMultiplier(settings.speed)}</output>
             </label>
           </div>
 
-          <div className="utility-row">
+          <div className="panel-footer">
             <button
               type="button"
-              className={`utility-button${settings.debug ? " is-on" : ""}`}
-              aria-pressed={settings.debug}
-              onClick={onToggleDebug}
-            >
-              <span className="toggle-pixel" aria-hidden="true" />
-              DEBUG
-            </button>
-            <button
-              type="button"
-              className={`utility-button${!settings.characterVisible ? " is-on" : ""}`}
+              className="text-button"
               aria-pressed={!settings.characterVisible}
               onClick={onToggleCharacter}
             >
-              <span aria-hidden="true">{settings.characterVisible ? "◉" : "○"}</span>
-              {settings.characterVisible ? "HIDE PET" : "SHOW PET"}
+              {settings.characterVisible ? "펫 숨기기" : "펫 보이기"}
             </button>
-          </div>
-
-          {settings.debug && onCapture && (
-            <div className="utility-row">
+            <button
+              type="button"
+              className={`text-button${settings.debug ? " is-on" : ""}`}
+              aria-pressed={settings.debug}
+              onClick={onToggleDebug}
+            >
+              디버그
+            </button>
+            {settings.debug && onCapture && (
               <button
                 type="button"
-                className="utility-button"
+                className="text-button"
                 disabled={captureState === "busy"}
                 onClick={onCapture}
-                title="Save the chart pixels and detection result to a local file for diagnosis"
+                title="차트 픽셀과 탐지 결과를 진단용 파일로 저장합니다"
               >
-                <span aria-hidden="true">⬇</span>
                 {captureState === "busy"
-                  ? "CAPTURING…"
+                  ? "저장 중…"
                   : captureState === "done"
-                    ? "SAVED ✓"
+                    ? "저장됨 ✓"
                     : captureState === "error"
-                      ? "CAPTURE FAILED"
-                      : "CAPTURE"}
+                      ? "저장 실패"
+                      : "진단 캡처"}
               </button>
+            )}
+          </div>
+
+          {settings.debug && (
+            <div className="debug-summary">
+              <span>{adapterName ?? "차트 없음"}</span>
+              <span>
+                {trackingDirection === "up" ? "상승" : trackingDirection === "down" ? "하락" : "—"}
+                {hasTarget ? ` · ${Math.round(trackingConfidence * 100)}%` : ""}
+              </span>
             </div>
           )}
 
           {loadError && <div className="error-message" role="alert">{loadError}</div>}
-          <p className="safety-note">Visual companion only · No trading actions or advice</p>
+          <p className="safety-note">시각 효과 전용 · 투자 조언이 아닙니다</p>
         </div>
       )}
     </section>

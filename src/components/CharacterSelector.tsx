@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import {
   CHARACTER_PACK_CATALOG,
-  getCharacterPackEntry,
+  resolveCharacterAssetUrl,
+  resolveCharacterDefinitionUrl,
   type CharacterId
 } from "../characters";
 
@@ -12,6 +14,24 @@ interface CharacterSelectorProps {
   onChange: (characterId: CharacterId) => void;
 }
 
+/** First idle frame of each bundled sprite sheet, used as a thumbnail. */
+function useSpriteThumbnails(): Partial<Record<CharacterId, string>> {
+  return useMemo(() => {
+    const urls: Partial<Record<CharacterId, string>> = {};
+    for (const entry of CHARACTER_PACK_CATALOG) {
+      try {
+        urls[entry.id] = resolveCharacterAssetUrl(
+          resolveCharacterDefinitionUrl(entry.path),
+          "sprite.png"
+        );
+      } catch {
+        // Without an extension runtime the glyph fallback is shown.
+      }
+    }
+    return urls;
+  }, []);
+}
+
 export function CharacterSelector({
   value,
   loadedCharacterId,
@@ -19,36 +39,37 @@ export function CharacterSelector({
   disabled = false,
   onChange
 }: CharacterSelectorProps) {
-  const selected = getCharacterPackEntry(value);
-  const status = loading
-    ? `LOADING ${selected.shortLabel}`
-    : loadedCharacterId && loadedCharacterId !== value
-      ? `${getCharacterPackEntry(loadedCharacterId).shortLabel} FALLBACK`
-      : `${selected.shortLabel} READY`;
+  const thumbnails = useSpriteThumbnails();
+  const fallback = !loading && loadedCharacterId !== null && loadedCharacterId !== value;
 
   return (
-    <div className="skin-selector">
-      <div className="skin-selector-heading">
-        <span>COMPANION SKIN</span>
-        <output aria-live="polite">{status}</output>
-      </div>
-      <div className="skin-options" role="group" aria-label="Companion skin">
-        {CHARACTER_PACK_CATALOG.map((entry) => (
+    <div className="skin-options" role="group" aria-label="캐릭터 선택">
+      {CHARACTER_PACK_CATALOG.map((entry) => {
+        const active = entry.id === value;
+        const thumbnail = thumbnails[entry.id];
+        return (
           <button
             key={entry.id}
             type="button"
-            className={`skin-button${entry.id === value ? " is-active" : ""}`}
-            aria-label={`Use ${entry.label} skin`}
-            aria-pressed={entry.id === value}
+            className={`skin-button${active ? " is-active" : ""}${active && loading ? " is-loading" : ""}`}
+            aria-label={`${entry.koLabel} 캐릭터 사용`}
+            aria-pressed={active}
             data-character-id={entry.id}
             disabled={disabled}
+            title={active && fallback ? "불러오기에 실패해 기본 캐릭터를 표시합니다" : entry.koLabel}
             onClick={() => onChange(entry.id)}
           >
-            <span className="skin-glyph" aria-hidden="true">{entry.glyph}</span>
-            <span>{entry.shortLabel}</span>
+            <span
+              className="skin-thumb"
+              aria-hidden="true"
+              style={thumbnail ? { backgroundImage: `url("${thumbnail}")` } : undefined}
+            >
+              {!thumbnail && entry.glyph}
+            </span>
+            <span className="skin-name">{entry.koLabel}</span>
           </button>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }

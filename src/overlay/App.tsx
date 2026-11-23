@@ -238,7 +238,7 @@ export function App({ overlayHost }: AppProps) {
 
   return (
     <div className="chartling-root" data-mode={settings.mode}>
-      {!hydrated && <div className="loading-chip">CHARTLING // LOADING SETTINGS</div>}
+      {!hydrated && <div className="loading-chip">Chartling 준비 중…</div>}
 
       {loadedPack && character.spriteImage && (
         <CompanionRuntime
