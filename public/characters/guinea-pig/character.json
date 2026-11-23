@@ -1,0 +1,477 @@
+{
+  "schemaVersion": 2,
+  "minimumEngineVersion": "0.1.0",
+  "id": "guinea-pig",
+  "name": "Biscuit",
+  "version": "1.0.0",
+  "author": "Chartling",
+  "description": "A round caramel-and-white guinea pig with tiny ears, soft cheeks, and no tail.",
+  "sprite": {
+    "path": "sprite.png",
+    "frameWidth": 96,
+    "frameHeight": 96,
+    "columns": 8,
+    "rows": 3,
+    "imageWidth": 768,
+    "imageHeight": 288
+  },
+  "animations": {
+    "idle": {
+      "loop": true,
+      "frames": [
+        {
+          "durationMs": 180,
+          "sprite": {
+            "column": 0,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 10
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 90
+            }
+          }
+        },
+        {
+          "durationMs": 150,
+          "sprite": {
+            "column": 1,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": -2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 8
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 88
+            }
+          }
+        },
+        {
+          "durationMs": 110,
+          "sprite": {
+            "column": 2,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": -2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 8
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 88
+            }
+          }
+        },
+        {
+          "durationMs": 170,
+          "sprite": {
+            "column": 3,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 10
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 90
+            }
+          }
+        },
+        {
+          "durationMs": 180,
+          "sprite": {
+            "column": 4,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 12
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 92
+            }
+          }
+        },
+        {
+          "durationMs": 100,
+          "sprite": {
+            "column": 5,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 10
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 90
+            }
+          }
+        },
+        {
+          "durationMs": 170,
+          "sprite": {
+            "column": 6,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": -2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 8
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 88
+            }
+          }
+        },
+        {
+          "durationMs": 180,
+          "sprite": {
+            "column": 7,
+            "row": 0
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 10
+            },
+            "shortContact": {
+              "x": 48,
+              "y": 90
+            }
+          }
+        }
+      ]
+    },
+    "long": {
+      "loop": true,
+      "attachmentFrame": 4,
+      "frames": [
+        {
+          "durationMs": 115,
+          "sprite": {
+            "column": 0,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": 2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 26
+            }
+          }
+        },
+        {
+          "durationMs": 95,
+          "sprite": {
+            "column": 1,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": 4
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 24
+            }
+          }
+        },
+        {
+          "durationMs": 80,
+          "sprite": {
+            "column": 2,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": 4
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 20
+            }
+          }
+        },
+        {
+          "durationMs": 70,
+          "sprite": {
+            "column": 3,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 14
+            }
+          }
+        },
+        {
+          "durationMs": 155,
+          "sprite": {
+            "column": 4,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": -2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 10
+            }
+          }
+        },
+        {
+          "durationMs": 85,
+          "sprite": {
+            "column": 5,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 12
+            }
+          }
+        },
+        {
+          "durationMs": 95,
+          "sprite": {
+            "column": 6,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": 2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 16
+            }
+          }
+        },
+        {
+          "durationMs": 110,
+          "sprite": {
+            "column": 7,
+            "row": 1
+          },
+          "offset": {
+            "x": 0,
+            "y": 2
+          },
+          "anchors": {
+            "longContact": {
+              "x": 48,
+              "y": 22
+            }
+          }
+        }
+      ]
+    },
+    "short": {
+      "loop": true,
+      "attachmentFrame": 4,
+      "frames": [
+        {
+          "durationMs": 110,
+          "sprite": {
+            "column": 0,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": 2
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 66
+            }
+          }
+        },
+        {
+          "durationMs": 90,
+          "sprite": {
+            "column": 1,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": 2
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 42
+            }
+          }
+        },
+        {
+          "durationMs": 105,
+          "sprite": {
+            "column": 2,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": 4
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 20
+            }
+          }
+        },
+        {
+          "durationMs": 65,
+          "sprite": {
+            "column": 3,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 68
+            }
+          }
+        },
+        {
+          "durationMs": 150,
+          "sprite": {
+            "column": 4,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": -4
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 90
+            }
+          }
+        },
+        {
+          "durationMs": 75,
+          "sprite": {
+            "column": 5,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": -2
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 88
+            }
+          }
+        },
+        {
+          "durationMs": 90,
+          "sprite": {
+            "column": 6,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 76
+            }
+          }
+        },
+        {
+          "durationMs": 110,
+          "sprite": {
+            "column": 7,
+            "row": 2
+          },
+          "offset": {
+            "x": 0,
+            "y": 2
+          },
+          "anchors": {
+            "shortContact": {
+              "x": 48,
+              "y": 62
+            }
+          }
+        }
+      ]
+    }
+  }
+}
