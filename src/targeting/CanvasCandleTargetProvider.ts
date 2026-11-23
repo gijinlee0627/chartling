@@ -184,7 +184,7 @@ export class CandleTrackStabilizer<K> {
   private misses = 0;
 
   constructor(options: CandleTrackStabilizerOptions = {}) {
-    this.confirmations = Math.max(1, Math.floor(options.confirmations ?? 2));
+    this.confirmations = Math.max(1, Math.floor(options.confirmations ?? 3));
     this.missTolerance = Math.max(0, Math.floor(options.missTolerance ?? 2));
   }
 
@@ -235,8 +235,31 @@ export class CandleTrackStabilizer<K> {
     if (current.source !== next.source) return false;
     const previous = scaleRect(current, next.bitmapWidth, next.bitmapHeight);
     if (!previous) return false;
-    return isPlausibleCandleContinuation(previous, next.rect, next.pitch || current.pitch);
+    return isPlausibleCandleContinuation(previous, next.rect, next.pitch || current.pitch)
+      && isVerticallyContinuous(previous, next.rect, next.pitch || current.pitch, next.bitmapHeight);
   }
+}
+
+/**
+ * A live candle keeps its open edge while its close moves, and the next
+ * candle opens next to the previous close. A shape far above or below
+ * (a volume bar, a price label) is not a continuation.
+ */
+export function isVerticallyContinuous(
+  previous: BitmapRect,
+  next: BitmapRect,
+  pitch: number,
+  bitmapHeight: number,
+): boolean {
+  const tolerance = Math.max(4, bitmapHeight * 0.06);
+  const overlaps = Math.max(previous.y, next.y)
+    <= Math.min(previous.y + previous.height, next.y + next.height) + tolerance;
+  if (overlaps) return true;
+  const sameSlot = Math.abs(centerX(next) - centerX(previous))
+    <= Math.max(2, (pitch > 0 ? pitch : previous.width * 1.6) * 0.5);
+  if (sameSlot) return false;
+  const gap = Math.max(next.y - (previous.y + previous.height), previous.y - (next.y + next.height));
+  return gap <= bitmapHeight * 0.15;
 }
 
 function scaleRect<K>(
@@ -256,7 +279,12 @@ function sameSlot<K>(a: TrackObservation<K>, b: TrackObservation<K>): boolean {
   const scaled = scaleRect(a, b.bitmapWidth, b.bitmapHeight);
   if (!scaled) return false;
   const tolerance = Math.max(2, (b.pitch || b.rect.width * 1.5) * 0.5);
-  return Math.abs(centerX(scaled) - centerX(b.rect)) <= tolerance;
+  if (Math.abs(centerX(scaled) - centerX(b.rect)) > tolerance) return false;
+  // Confirmations must agree vertically too, so alternating glitches at one
+  // x (a candle, then a volume bar below it) never add up to a switch.
+  const verticalTolerance = Math.max(6, b.bitmapHeight * 0.08);
+  return Math.abs(scaled.y + scaled.height / 2 - (b.rect.y + b.rect.height / 2))
+    <= verticalTolerance + Math.max(scaled.height, b.rect.height) / 2;
 }
 
 /**

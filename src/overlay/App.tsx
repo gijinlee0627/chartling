@@ -158,6 +158,7 @@ function CompanionRuntime({
           scale={effectiveScale}
           candleAnchors={candleAnchors}
           attached={settings.attached && Boolean(candleAnchors)}
+          waitingForCandle={settings.attached && !candleAnchors}
           tracking={tracking}
         />
       )}

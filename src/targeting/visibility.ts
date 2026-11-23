@@ -32,8 +32,10 @@ export function isTopmostAt(
 
 /**
  * A chart is usually a stack of sibling canvases (series, crosshair, hit
- * layers) plus DOM legends and labels in the same widget. Any element inside
- * the canvas' nearby ancestor counts as the chart itself.
+ * layers) under transparent DOM layers: interaction surfaces, legends,
+ * tooltips and labels. Those do not hide the candle. The canvas counts as
+ * hidden only when another chart surface (a canvas or a frame outside its
+ * own widget) is on top at that point.
  */
 export function isCanvasVisibleAt(
   targetDocument: Document,
@@ -45,10 +47,9 @@ export function isCanvasVisibleAt(
   for (let depth = 0; depth < 3 && container?.parentElement; depth += 1) {
     container = container.parentElement;
   }
-  return isTopmostAt(
-    targetDocument,
-    viewportX,
-    viewportY,
-    (element) => element === canvas || Boolean(container?.contains(element)),
-  );
+  return isTopmostAt(targetDocument, viewportX, viewportY, (element) => {
+    if (element === canvas || container?.contains(element)) return true;
+    const tag = element.tagName?.toUpperCase();
+    return tag !== "CANVAS" && tag !== "IFRAME";
+  });
 }

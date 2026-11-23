@@ -76,6 +76,8 @@ interface DebugLayerProps {
   scale: number;
   candleAnchors: CandleAnchors | null;
   attached: boolean;
+  /** Attached mode without a candle: the pet is hidden, not at `origin`. */
+  waitingForCandle?: boolean;
   tracking?: {
     status: string;
     confidence: number;
@@ -91,6 +93,7 @@ export function DebugLayer({
   scale,
   candleAnchors,
   attached,
+  waitingForCandle = false,
   tracking
 }: DebugLayerProps) {
   const animation = definition.animations[mode];
@@ -129,6 +132,7 @@ export function DebugLayer({
 
   return (
     <div className="debug-layer" aria-hidden="true">
+      {!waitingForCandle && (<>
       <div
         className="debug-box"
         style={{ left: topLeft.x, top: topLeft.y, width: frameWidth, height: frameHeight }}
@@ -143,6 +147,7 @@ export function DebugLayer({
           labelOffset={{ x: 8, y: 8 }}
         />
       )}
+      </>)}
       {candleAnchors && (
         <>
           <Marker
@@ -166,6 +171,11 @@ export function DebugLayer({
         {attachmentFrame !== null ? ` · contact ${attachmentFrame + 1}` : ""}<br />
         origin: viewport({Math.round(origin.x)}, {Math.round(origin.y)})<br />
         scale: {scale.toFixed(2)}× · magnet: {attached ? "ON" : "OFF"}
+        {waitingForCandle && (
+          <>
+            <br /><strong>NO CANDLE FOUND · pet hidden</strong>
+          </>
+        )}
         {tracking && (
           <>
             <br />auto: {tracking.status.toUpperCase()} · {Math.round(tracking.confidence * 100)}%

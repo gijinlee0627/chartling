@@ -57,17 +57,19 @@ describe("CandleTrackStabilizer", () => {
   it("follows the same candle and the next slots immediately", () => {
     const stabilizer = new CandleTrackStabilizer<object>();
     stabilizer.observe(observation(400));
+    // The body collapses to a doji at its open edge.
     expect(stabilizer.observe(observation(401, canvasA, {
-      rect: { x: 401, y: 60, width: 5, height: 1 },
+      rect: { x: 401, y: 100, width: 5, height: 1 },
     }))).toBe("accept");
     expect(stabilizer.observe(observation(409))).toBe("accept");
     expect(stabilizer.observe(observation(425))).toBe("accept");
     expect(stabilizer.tracked?.rect.x).toBe(425);
   });
 
-  it("requires consecutive confirmations for a jump to the left", () => {
+  it("requires three consecutive confirmations for a jump to the left", () => {
     const stabilizer = new CandleTrackStabilizer<object>();
     stabilizer.observe(observation(400));
+    expect(stabilizer.observe(observation(300))).toBe("hold");
     expect(stabilizer.observe(observation(300))).toBe("hold");
     expect(stabilizer.tracked?.rect.x).toBe(400);
     expect(stabilizer.observe(observation(300))).toBe("accept");
@@ -95,12 +97,42 @@ describe("CandleTrackStabilizer", () => {
       decisions += 1;
     }
     expect(stabilizer.tracked?.rect.x).toBe(300);
-    expect(decisions).toBeLessThanOrEqual(2);
+    expect(decisions).toBeLessThanOrEqual(3);
+  });
+
+  it("does not jump to a shape far below in the same slot on a glitch", () => {
+    const stabilizer = new CandleTrackStabilizer<object>();
+    stabilizer.observe(observation(400));
+    const volumeBar = observation(400, canvasA, { rect: { x: 400, y: 250, width: 5, height: 40 } });
+    expect(stabilizer.observe(volumeBar)).toBe("hold");
+    expect(stabilizer.observe(observation(400))).toBe("accept");
+    expect(stabilizer.observe(volumeBar)).toBe("hold");
+    expect(stabilizer.tracked?.rect.y).toBe(100);
+  });
+
+  it("never switches when a candle and a volume bar alternate at one x", () => {
+    const stabilizer = new CandleTrackStabilizer<object>();
+    stabilizer.observe(observation(400));
+    for (let i = 0; i < 10; i += 1) {
+      stabilizer.observe(observation(400, canvasA, { rect: { x: 400, y: 250, width: 5, height: 40 } }));
+      stabilizer.observe(observation(400, canvasA, { rect: { x: 400, y: 30, width: 5, height: 8 } }));
+    }
+    expect(stabilizer.tracked?.rect.y).toBe(100);
+  });
+
+  it("does not jump to the next slot far away vertically on a glitch", () => {
+    const stabilizer = new CandleTrackStabilizer<object>();
+    stabilizer.observe(observation(400));
+    expect(stabilizer.observe(observation(409, canvasA, {
+      rect: { x: 409, y: 260, width: 5, height: 10 },
+    }))).toBe("hold");
+    expect(stabilizer.tracked?.rect.x).toBe(400);
   });
 
   it("switches canvases only after confirmation", () => {
     const stabilizer = new CandleTrackStabilizer<object>();
     stabilizer.observe(observation(400));
+    expect(stabilizer.observe(observation(200, canvasB))).toBe("hold");
     expect(stabilizer.observe(observation(200, canvasB))).toBe("hold");
     expect(stabilizer.observe(observation(200, canvasB))).toBe("accept");
     expect(stabilizer.tracked?.source).toBe(canvasB);
@@ -399,7 +431,7 @@ function expectBodyAt(snapshot: AutomaticCandleTargetSnapshot, body: BitmapRect,
 describe("CanvasCandleTargetProvider on a live chart page", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("tracks the newest candle and follows each new candle in real time", () => {
+  it("tracks the newest candle and follows a redrawn chart within a second", () => {
     vi.useFakeTimers();
     const first = renderSyntheticChart({ seed: 5, width: 640, height: 320 });
     const page = createFakeChartPage(first.bitmap);
@@ -411,7 +443,7 @@ describe("CanvasCandleTargetProvider on a live chart page", () => {
     // next scan without a continuity lock holding it back.
     const second = renderSyntheticChart({ seed: 13, width: 640, height: 320 });
     page.bitmap = second.bitmap;
-    vi.advanceTimersByTime(600);
+    vi.advanceTimersByTime(1_200);
     expectBodyAt(page.provider.getSnapshot(), second.latestBody, 40, 120);
     page.provider.dispose();
   });
@@ -502,10 +534,25 @@ describe("CanvasCandleTargetProvider on a live chart page", () => {
     page.provider.dispose();
   });
 
-  it("ignores a chart canvas hidden behind another panel", () => {
+  it("keeps tracking under a transparent interaction layer or tooltip", () => {
     vi.useFakeTimers();
     const chart = renderSyntheticChart({ seed: 5, width: 640, height: 320 });
-    const panel = { closest: () => null };
+    const overlayDiv = { tagName: "DIV", closest: () => null };
+    const page = createFakeChartPage(chart.bitmap, undefined, [], {
+      href: "https://charts.example.com/",
+      className: "chart-canvas",
+      topmost: () => overlayDiv,
+    });
+    page.provider.start();
+    vi.advanceTimersByTime(10);
+    expectBodyAt(page.provider.getSnapshot(), chart.latestBody, 40, 120);
+    page.provider.dispose();
+  });
+
+  it("ignores a chart canvas hidden behind another chart surface", () => {
+    vi.useFakeTimers();
+    const chart = renderSyntheticChart({ seed: 5, width: 640, height: 320 });
+    const panel = { tagName: "CANVAS", closest: () => null };
     const covered = createFakeChartPage(chart.bitmap, undefined, [], {
       href: "https://charts.example.com/",
       className: "chart-canvas",
