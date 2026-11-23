@@ -1,9 +1,9 @@
 import type { CompanionMode } from "../storage/settings";
 
 const MODES: ReadonlyArray<{ value: CompanionMode; label: string; glyph: string }> = [
-  { value: "long", label: "롱", glyph: "↑" },
-  { value: "idle", label: "대기", glyph: "·" },
-  { value: "short", label: "숏", glyph: "↓" }
+  { value: "long", label: "LONG", glyph: "↑" },
+  { value: "idle", label: "멈춤", glyph: "·" },
+  { value: "short", label: "SHORT", glyph: "↓" }
 ];
 
 interface ModeSelectorProps {

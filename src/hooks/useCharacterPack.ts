@@ -89,13 +89,13 @@ export async function resolveCharacterPackSelection(
       return {
         ...fallback,
         loadedCharacterId: "default",
-        fallbackError: `${getCharacterPackEntry(requestedCharacterId).label} could not be loaded. `
-          + `Showing Pip instead. ${errorMessage(primaryError)}`
+        fallbackError: `${getCharacterPackEntry(requestedCharacterId).koLabel} 캐릭터를 불러오지 못해 `
+          + `기본 캐릭터를 표시합니다. ${errorMessage(primaryError)}`
       };
     } catch (fallbackError) {
       if (signal.aborted) throw fallbackError;
       throw new Error(
-        `${getCharacterPackEntry(requestedCharacterId).label} and the Pip fallback could not be loaded. `
+        `${getCharacterPackEntry(requestedCharacterId).koLabel} 캐릭터와 기본 캐릭터를 모두 불러오지 못했습니다. `
         + `${errorMessage(primaryError)} ${errorMessage(fallbackError)}`
       );
     }

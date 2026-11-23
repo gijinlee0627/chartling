@@ -17,7 +17,7 @@ export const CHARACTER_PACK_CATALOG: readonly CharacterPackCatalogEntry[] = [
     id: "default",
     label: "Pip",
     shortLabel: "PIP",
-    koLabel: "핍",
+    koLabel: "기본",
     glyph: "◆",
     path: "characters/default"
   },
