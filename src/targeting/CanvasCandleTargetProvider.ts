@@ -82,6 +82,8 @@ interface CanvasCandidate {
   readonly canvas: HTMLCanvasElement;
   readonly score: number;
   readonly isPriceLayer: boolean;
+  /** Visible canvas area as a fraction of the viewport. */
+  readonly areaRatio: number;
 }
 
 interface CanvasReading {
@@ -622,6 +624,7 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
     return {
       canvas,
       isPriceLayer,
+      areaRatio,
       score: areaRatio * 5
         + (aspect >= 1.25 ? 1 : Math.max(0, aspect - 0.5))
         + (/chart|candle|trading|series|plot|pane|kline|tv-/.test(hints) ? 1 : 0)
@@ -815,12 +818,18 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
 
 /** Combines detector evidence with the canvas' structural role. */
 export function rankDetection(
-  detection: Pick<CanvasCandleDetection, "confidence" | "priceSeriesConfidence">,
-  candidate: { readonly score: number; readonly isPriceLayer: boolean },
+  detection: Pick<CanvasCandleDetection, "confidence" | "priceSeriesConfidence"> & {
+    readonly seriesSpan?: number;
+  },
+  candidate: { readonly score: number; readonly isPriceLayer: boolean; readonly areaRatio?: number },
 ): number {
   return clamp(detection.confidence, 0, 1) * 0.6
     + clamp(detection.priceSeriesConfidence, 0, 1) * 0.4
     + (candidate.isPriceLayer ? 0.1 : 0)
+    // The main chart is usually the largest canvas and its series spans the
+    // plot; side panels (order books, mini charts) are smaller and shorter.
+    + clamp(candidate.areaRatio ?? 0, 0, 1) * 0.3
+    + clamp((detection.seriesSpan ?? 0) / 0.5, 0, 1) * 0.15
     + clamp(candidate.score, -5, 10) * 0.01;
 }
 

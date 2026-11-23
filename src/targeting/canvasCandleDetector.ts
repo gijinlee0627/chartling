@@ -71,6 +71,8 @@ export interface CanvasCandleDetection {
   readonly priceSeriesConfidence: number;
   /** Estimated candle pitch in bitmap pixels, or 0 when unknown. */
   readonly pitch: number;
+  /** Horizontal extent of the supporting chain as a fraction of the region width. */
+  readonly seriesSpan: number;
 }
 
 export interface CanvasCandleDetectorOptions {
@@ -244,11 +246,16 @@ export function detectLatestCandleBody(
   }
   candidates = mergeSplitBodies(candidates, pixels, o);
   candidates = removeLineFragments(candidates, o);
-  const plotRight = inferPlotRightEdge(pixels, o);
-  candidates = candidates.filter((c) => c.x + c.w <= plotRight + 1);
   for (const candidate of candidates) {
     candidate.wickUp = measureWick(candidate, -1, runs, pixels, o);
     candidate.wickDown = measureWick(candidate, 1, runs, pixels, o);
+  }
+  const plotRight = Math.min(
+    inferPlotRightEdge(pixels, o),
+    inferAxisBorder(pixels, candidates, o),
+  );
+  candidates = candidates.filter((c) => c.x + c.w <= plotRight + 1);
+  for (const candidate of candidates) {
     candidate.capped = isCapped(candidate, runs, o) || isDashSegment(candidate, runs, o);
   }
   markHistograms(candidates, o);
@@ -965,6 +972,49 @@ function inferPlotRightEdge(px: Pixels, o: Resolved): number {
 }
 
 /**
+ * Many charts separate the plot from an in-bitmap price axis with a vertical
+ * border line, even when gridlines continue into the axis. The rightmost
+ * full-height thin line whose right side holds only stacked text rows (price
+ * labels) and no wick-bearing body is that border.
+ */
+function inferAxisBorder(px: Pixels, candidates: readonly Candidate[], o: Resolved): number {
+  const { x0, y0, x1, y1 } = o.region;
+  const regionWidth = x1 - x0;
+  const minAxisWidth = Math.round(28 * o.dpr);
+  const minWick = 2 * o.dpr;
+  for (let x = x1 - minAxisWidth; x > x0 + regionWidth * 0.5; x -= 1) {
+    if (!px.gridColumns[x]) continue;
+    // A real series right of this line means it is a time gridline.
+    const hasCandle = candidates.some((c) => (
+      c.x > x && c.chromatic && Math.max(c.wickUp, c.wickDown) >= minWick
+    ));
+    if (hasCandle) return x1;
+    // Count text-like row clusters (price labels) right of the line.
+    let clusters = 0;
+    let runStart = -1;
+    const textMin = Math.round(4 * o.dpr);
+    const textMax = Math.round(18 * o.dpr);
+    for (let y = y0; y <= y1; y += 1) {
+      let inked = false;
+      if (y < y1) {
+        for (let xx = x + 2; xx < x1 && !inked; xx += 1) {
+          const p = y * px.width + xx;
+          if (px.ink[p] && !px.gridColumns[xx]) inked = true;
+        }
+      }
+      if (inked && runStart < 0) runStart = y;
+      if (!inked && runStart >= 0) {
+        const height = y - runStart;
+        if (height >= textMin && height <= textMax) clusters += 1;
+        runStart = -1;
+      }
+    }
+    return clusters >= 3 ? x : x1;
+  }
+  return x1;
+}
+
+/**
  * Volume and oscillator histograms are rows of wickless bars sharing one
  * baseline (bottom edge, or top edge for negative bars). Price bodies do not.
  */
@@ -1355,6 +1405,7 @@ function loneCandidate(
       seriesAnchorCount: 0,
       priceSeriesConfidence: 0.3,
       pitch: 0,
+      seriesSpan: 0,
     };
   }
   return null;
@@ -1400,6 +1451,7 @@ function buildDetection(
     seriesAnchorCount: slot.len - 1,
     priceSeriesConfidence,
     pitch,
+    seriesSpan: clamp((c.cx - members[members.length - 1].cx) / Math.max(1, o.region.x1 - o.region.x0), 0, 1),
   };
 }
 

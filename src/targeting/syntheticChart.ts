@@ -144,7 +144,7 @@ export function renderSyntheticChart(options: SyntheticChartOptions): SyntheticC
 
   const stress = options.stress === true;
   const dense = stress && random.chance(0.3);
-  const candleWidth = (dense ? random.pick([2, 3, 3]) : random.pick([3, 5, 5, 7, 9, 11])) * dpr;
+  const candleWidth = Math.round((dense ? random.pick([2, 3, 3]) : random.pick([3, 5, 5, 7, 9, 11])) * dpr);
   const pitch = candleWidth
     + (dense ? random.int(1, 2) : random.int(1, Math.max(2, Math.round(candleWidth / dpr * 0.8)))) * dpr;
   const finalBreakout = stress && random.chance(0.35);
