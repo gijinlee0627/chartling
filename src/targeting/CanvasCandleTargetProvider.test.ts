@@ -242,28 +242,54 @@ interface FakeChart {
   readonly snapshots: AutomaticCandleTargetSnapshot[];
 }
 
-function createFakeChartPage(
-  initial: RgbaBitmap,
-  layout = { left: 40, top: 120, dpr: 1, scrollX: 0, scrollY: 0 },
-): FakeChart {
-  const page: { bitmap: RgbaBitmap } = { bitmap: initial };
-  const cssWidth = initial.width / layout.dpr;
-  const cssHeight = initial.height / layout.dpr;
-  const chartCanvas = {
-    get width() { return page.bitmap.width; },
-    get height() { return page.bitmap.height; },
+interface ExtraCanvas {
+  readonly bitmap: RgbaBitmap;
+  readonly left: number;
+  readonly top: number;
+  readonly className: string;
+}
+
+function fakeCanvas(bitmap: () => RgbaBitmap, rect: () => ReturnType<typeof domRect>, className: string) {
+  return {
+    get width() { return bitmap().width; },
+    get height() { return bitmap().height; },
+    get pixels() { return bitmap(); },
     isConnected: true,
     id: "",
-    className: "chart-canvas",
+    className,
     tagName: "CANVAS",
     parentElement: null,
     shadowRoot: null,
     getAttribute: () => null,
     closest: () => null,
     getRootNode: () => null,
-    getBoundingClientRect: () => domRect(layout.left, layout.top, cssWidth, cssHeight),
+    getBoundingClientRect: rect,
   };
-  let drawn: { sx: number; sy: number; sw: number; sh: number; dw: number; dh: number } | null = null;
+}
+
+function createFakeChartPage(
+  initial: RgbaBitmap,
+  layout = { left: 40, top: 120, dpr: 1, scrollX: 0, scrollY: 0 },
+  extras: readonly ExtraCanvas[] = [],
+  page$ = { href: "https://charts.example.com/", className: "chart-canvas" },
+): FakeChart {
+  const page: { bitmap: RgbaBitmap } = { bitmap: initial };
+  const cssWidth = initial.width / layout.dpr;
+  const cssHeight = initial.height / layout.dpr;
+  const chartCanvas = fakeCanvas(
+    () => page.bitmap,
+    () => domRect(layout.left, layout.top, cssWidth, cssHeight),
+    page$.className,
+  );
+  const canvases = [
+    chartCanvas,
+    ...extras.map((extra) => fakeCanvas(
+      () => extra.bitmap,
+      () => domRect(extra.left, extra.top, extra.bitmap.width, extra.bitmap.height),
+      extra.className,
+    )),
+  ];
+  let drawn: { source: { pixels: RgbaBitmap }; sx: number; sy: number; sw: number; sh: number; dw: number; dh: number } | null = null;
   const context = {
     setTransform: () => undefined,
     clearRect: () => undefined,
@@ -271,13 +297,13 @@ function createFakeChartPage(
     globalCompositeOperation: "source-over",
     imageSmoothingEnabled: false,
     drawImage: (
-      _source: unknown, sx: number, sy: number, sw: number, sh: number,
+      source: { pixels: RgbaBitmap }, sx: number, sy: number, sw: number, sh: number,
       _dx: number, _dy: number, dw: number, dh: number,
     ) => {
-      drawn = { sx, sy, sw, sh, dw, dh };
+      drawn = { source, sx, sy, sw, sh, dw, dh };
     },
     getImageData: (_x: number, _y: number, width: number, height: number) => {
-      const source = page.bitmap;
+      const source = drawn?.source.pixels ?? page.bitmap;
       const data = new Uint8ClampedArray(width * height * 4);
       if (drawn) {
         for (let y = 0; y < height; y += 1) {
@@ -314,13 +340,13 @@ function createFakeChartPage(
   };
   const fakeDocument = {
     hidden: false,
-    location: { href: "https://charts.example.com/" },
+    location: { href: page$.href },
     referrer: "",
     defaultView: fakeWindow,
     documentElement: {},
     body: {},
     createElement: () => scratch,
-    querySelectorAll: (selector: string) => (selector === "canvas" ? [chartCanvas] : []),
+    querySelectorAll: (selector: string) => (selector === "canvas" ? canvases : []),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   };
@@ -401,6 +427,50 @@ describe("CanvasCandleTargetProvider on a live chart page", () => {
     vi.advanceTimersByTime(10);
     page.provider.stop();
     expect(page.provider.getSnapshot()).toMatchObject({ status: "paused", target: null, bodyRect: null });
+    page.provider.dispose();
+  });
+
+  it("never falls back to a tall order-book panel when the chart reads blank", () => {
+    // A WebGL chart canvas reads back as transparent pixels to an extension.
+    vi.useFakeTimers();
+    const blank = { width: 640, height: 320, data: new Uint8ClampedArray(640 * 320 * 4) };
+    const panel = renderSyntheticChart({ seed: 13, width: 300, height: 620 });
+    const page = createFakeChartPage(blank, undefined, [
+      { bitmap: panel.bitmap, left: 700, top: 60, className: "orderbook" },
+    ]);
+    page.provider.start();
+    vi.advanceTimersByTime(4_000);
+    expect(page.provider.getSnapshot().status).toBe("not-found");
+    page.provider.dispose();
+  });
+
+  it("follows the main chart, never a tall order-book panel beside it", () => {
+    vi.useFakeTimers();
+    const chart = renderSyntheticChart({ seed: 5, width: 640, height: 320 });
+    // Worst case: the side panel even contains candle-like marks.
+    const panel = renderSyntheticChart({ seed: 13, width: 300, height: 620 });
+    const page = createFakeChartPage(chart.bitmap, undefined, [
+      { bitmap: panel.bitmap, left: 700, top: 60, className: "orderbook" },
+    ]);
+    page.provider.start();
+    vi.advanceTimersByTime(4_000);
+    expectBodyAt(page.provider.getSnapshot(), chart.latestBody, 40, 120);
+    page.provider.dispose();
+  });
+
+  it("uses only Binance's proven price scene when one is present", () => {
+    vi.useFakeTimers();
+    const chart = renderSyntheticChart({ seed: 5, width: 640, height: 320 });
+    const widget = renderSyntheticChart({ seed: 13, width: 900, height: 360 });
+    const page = createFakeChartPage(
+      chart.bitmap,
+      undefined,
+      [{ bitmap: widget.bitmap, left: 700, top: 500, className: "promo-chart" }],
+      { href: "https://www.binance.com/en/trade/BTC_USDT", className: "scene" },
+    );
+    page.provider.start();
+    vi.advanceTimersByTime(4_000);
+    expectBodyAt(page.provider.getSnapshot(), chart.latestBody, 40, 120);
     page.provider.dispose();
   });
 });

@@ -111,6 +111,7 @@ const MIN_COMPACT_PRICE_PANE_HEIGHT = 32;
 const HORIZONTAL_CONTEXT_START_RATIO = 0.25;
 const TARGET_EPSILON_CSS_PX = 0.25;
 const MIN_RANK = 0.5;
+const MIN_CHART_ASPECT = 0.9;
 const ACTIVE_CANVAS_RANK_BONUS = 0.08;
 
 const INITIAL_SNAPSHOT: AutomaticCandleTargetSnapshot = {
@@ -584,7 +585,12 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
       if (scored) candidates.push(scored);
     }
     candidates.sort((a, b) => Number(b.isPriceLayer) - Number(a.isPriceLayer) || b.score - a.score);
-    this.candidates = candidates.slice(0, this.maxCandidateCanvases);
+    // A structurally proven price layer (Binance `scene`, a TradingView price
+    // pane) is the chart. Side panels such as an order book must never
+    // compete with it.
+    const priceLayers = candidates.filter((candidate) => candidate.isPriceLayer);
+    this.candidates = (priceLayers.length > 0 ? priceLayers : candidates)
+      .slice(0, this.maxCandidateCanvases);
     this.candidatesDirty = false;
     this.lastDiscoveryAt = now;
   }
@@ -620,6 +626,10 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
     if (role.indicatorHint && !role.priceSeriesHint) return null;
     const areaRatio = Math.min(1, (visibleWidth * visibleHeight) / (viewportWidth * viewportHeight));
     const aspect = rect.width / Math.max(1, rect.height);
+    // Candlestick charts run along a horizontal time axis and are wider than
+    // tall. Tall panels (order books, trade lists, depth ladders) draw rows
+    // of colored digits that can mimic a short candle series.
+    if (!isPriceLayer && visibleWidth < visibleHeight * MIN_CHART_ASPECT) return null;
     const hints = canvasHintText(canvas);
     return {
       canvas,
@@ -828,7 +838,7 @@ export function rankDetection(
     + (candidate.isPriceLayer ? 0.1 : 0)
     // The main chart is usually the largest canvas and its series spans the
     // plot; side panels (order books, mini charts) are smaller and shorter.
-    + clamp(candidate.areaRatio ?? 0, 0, 1) * 0.3
+    + clamp((candidate.areaRatio ?? 0) / 0.25, 0, 1) * 0.5
     + clamp((detection.seriesSpan ?? 0) / 0.5, 0, 1) * 0.15
     + clamp(candidate.score, -5, 10) * 0.01;
 }
