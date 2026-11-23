@@ -120,3 +120,9 @@ describe("character settings", () => {
     });
   });
 });
+
+describe("first-run defaults", () => {
+  it("starts the pet at the smallest size", () => {
+    expect(defaultSettings().scale).toBe(CHARACTER_SCALE_MIN);
+  });
+});

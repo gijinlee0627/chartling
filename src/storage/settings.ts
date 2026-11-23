@@ -39,7 +39,7 @@ export function defaultSettings(): CompanionSettings {
       y: Math.max(96, Math.min(viewportHeight - 220, viewportHeight * 0.48))
     },
     controllerPosition: { x: 18, y: 18 },
-    scale: 1.5,
+    scale: CHARACTER_SCALE_MIN,
     speed: 1,
     debug: false,
     attached: true,
