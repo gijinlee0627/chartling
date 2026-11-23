@@ -229,25 +229,9 @@ button {
 }
 
 .skin-button.is-loading .skin-thumb {
-  opacity: 0.45;
-}
-
-.skin-button:disabled {
-  cursor: wait;
-  opacity: 0.5;
-}
-
-.skin-thumb {
   width: 36px;
   height: 36px;
-  display: grid;
-  place-items: center;
-  /* 768x288 sheet of 96px cells, scaled so one cell fills the thumbnail. */
-  background-position: 0 0;
-  background-repeat: no-repeat;
-  background-size: 288px 108px;
   image-rendering: pixelated;
-  font-size: 16px;
 }
 
 .skin-name {

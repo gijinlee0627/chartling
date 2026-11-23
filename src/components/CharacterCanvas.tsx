@@ -3,7 +3,7 @@ import type { AnimationFrameDefinition, CharacterDefinition, Point } from "../ty
 
 interface CharacterCanvasProps {
   definition: CharacterDefinition;
-  spriteImage: HTMLImageElement;
+  spriteImage: ImageBitmap;
   frame: AnimationFrameDefinition;
   origin: Point;
   scale: number;

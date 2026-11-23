@@ -4,7 +4,9 @@
   "short_name": "Chartling",
   "version": "0.1.0",
   "description": "A pixel-art companion that automatically follows the latest visible filled candle body.",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "action": {
     "default_title": "Chartling is active on this page",
     "default_icon": {
@@ -22,18 +24,17 @@
   },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": true,
       "match_about_blank": true,
       "match_origin_as_fallback": true
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["characters/*", "characters/**/*"],
-      "matches": ["<all_urls>"]
     }
   ]
 }

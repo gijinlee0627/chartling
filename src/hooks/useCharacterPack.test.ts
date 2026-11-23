@@ -17,9 +17,10 @@ function fakeAssets(id: CharacterId): LoadedCharacterAssets {
       spriteUrl: `chrome-extension://test/characters/${id}/sprite.png`
     },
     spriteImage: {
-      naturalWidth: definition.sprite.imageWidth,
-      naturalHeight: definition.sprite.imageHeight
-    } as HTMLImageElement
+      width: definition.sprite.imageWidth,
+      height: definition.sprite.imageHeight,
+      close: () => undefined
+    } as ImageBitmap
   };
 }
 

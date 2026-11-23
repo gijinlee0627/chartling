@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  BUNDLED_CHARACTER_PACKS,
+  decodeBundledSprite,
   getCharacterPackEntry,
-  loadCharacterPack,
+  parseCharacterDefinition,
   type CharacterId,
   type LoadedCharacterPack
 } from "../characters";
 
 export interface LoadedCharacterAssets {
   pack: LoadedCharacterPack;
-  spriteImage: HTMLImageElement;
+  spriteImage: ImageBitmap;
 }
 
 export interface CharacterPackResolution extends LoadedCharacterAssets {
@@ -18,7 +20,7 @@ export interface CharacterPackResolution extends LoadedCharacterAssets {
 
 export interface CharacterPackState {
   pack: LoadedCharacterPack | null;
-  spriteImage: HTMLImageElement | null;
+  spriteImage: ImageBitmap | null;
   requestedCharacterId: CharacterId;
   loadedCharacterId: CharacterId | null;
   loading: boolean;
@@ -34,58 +36,32 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown character-pack error.";
 }
 
-function loadImage(url: string, signal: AbortSignal): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.decoding = "async";
-    image.draggable = false;
-
-    const cleanUp = () => {
-      image.onload = null;
-      image.onerror = null;
-      signal.removeEventListener("abort", handleAbort);
-    };
-    const handleAbort = () => {
-      cleanUp();
-      image.src = "";
-      reject(new DOMException("Character sprite load aborted.", "AbortError"));
-    };
-
-    image.onload = () => {
-      cleanUp();
-      resolve(image);
-    };
-    image.onerror = () => {
-      cleanUp();
-      reject(new Error(`Could not load sprite image: ${url}`));
-    };
-    signal.addEventListener("abort", handleAbort, { once: true });
-    if (signal.aborted) {
-      handleAbort();
-      return;
-    }
-    image.src = url;
-  });
-}
-
 export async function loadCharacterAssets(
   characterId: CharacterId,
   signal: AbortSignal
 ): Promise<LoadedCharacterAssets> {
   const entry = getCharacterPackEntry(characterId);
-  const pack = await loadCharacterPack(entry.path, { signal });
-  const spriteImage = await loadImage(pack.spriteUrl, signal);
-
+  const bundled = BUNDLED_CHARACTER_PACKS[characterId];
+  const definition = parseCharacterDefinition(bundled.definition);
+  const spriteImage = await decodeBundledSprite(characterId);
+  if (signal.aborted) {
+    spriteImage.close();
+    throw new DOMException("Character load aborted.", "AbortError");
+  }
   if (
-    spriteImage.naturalWidth !== pack.definition.sprite.imageWidth
-    || spriteImage.naturalHeight !== pack.definition.sprite.imageHeight
+    spriteImage.width !== definition.sprite.imageWidth
+    || spriteImage.height !== definition.sprite.imageHeight
   ) {
     throw new Error(
-      `Sprite dimensions are ${spriteImage.naturalWidth}×${spriteImage.naturalHeight}; `
-      + `character.json declares ${pack.definition.sprite.imageWidth}×${pack.definition.sprite.imageHeight}.`
+      `Sprite dimensions are ${spriteImage.width}×${spriteImage.height}; `
+      + `character.json declares ${definition.sprite.imageWidth}×${definition.sprite.imageHeight}.`
     );
   }
-
+  const pack: LoadedCharacterPack = {
+    definition,
+    definitionUrl: `bundled:${entry.path}/character.json`,
+    spriteUrl: `bundled:${entry.path}/${definition.sprite.path}`,
+  };
   return { pack, spriteImage };
 }
 

@@ -33,7 +33,7 @@ interface AppProps {
 
 interface CompanionRuntimeProps {
   definition: CharacterDefinition;
-  spriteImage: HTMLImageElement;
+  spriteImage: ImageBitmap;
   settings: CompanionSettings;
   candleAnchors: CandleAnchors | null;
   bodyRect: ViewportBodyRect | null;
