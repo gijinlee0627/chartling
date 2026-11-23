@@ -271,7 +271,10 @@ function createFakeChartPage(
   initial: RgbaBitmap,
   layout = { left: 40, top: 120, dpr: 1, scrollX: 0, scrollY: 0 },
   extras: readonly ExtraCanvas[] = [],
-  page$ = { href: "https://charts.example.com/", className: "chart-canvas" },
+  page$: { href: string; className: string; topmost?: (canvases: readonly object[]) => object } = {
+    href: "https://charts.example.com/",
+    className: "chart-canvas",
+  },
 ): FakeChart {
   const page: { bitmap: RgbaBitmap } = { bitmap: initial };
   const cssWidth = initial.width / layout.dpr;
@@ -347,6 +350,7 @@ function createFakeChartPage(
     body: {},
     createElement: () => scratch,
     querySelectorAll: (selector: string) => (selector === "canvas" ? canvases : []),
+    ...(page$.topmost ? { elementsFromPoint: () => [page$.topmost!(canvases)] } : {}),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   };
@@ -472,5 +476,30 @@ describe("CanvasCandleTargetProvider on a live chart page", () => {
     vi.advanceTimersByTime(4_000);
     expectBodyAt(page.provider.getSnapshot(), chart.latestBody, 40, 120);
     page.provider.dispose();
+  });
+
+  it("ignores a chart canvas hidden behind another panel", () => {
+    vi.useFakeTimers();
+    const chart = renderSyntheticChart({ seed: 5, width: 640, height: 320 });
+    const panel = { closest: () => null };
+    const covered = createFakeChartPage(chart.bitmap, undefined, [], {
+      href: "https://charts.example.com/",
+      className: "chart-canvas",
+      topmost: () => panel,
+    });
+    covered.provider.start();
+    vi.advanceTimersByTime(2_000);
+    expect(covered.provider.getSnapshot().status).toBe("not-found");
+    covered.provider.dispose();
+
+    const visible = createFakeChartPage(chart.bitmap, undefined, [], {
+      href: "https://charts.example.com/",
+      className: "chart-canvas",
+      topmost: (canvases) => canvases[0],
+    });
+    visible.provider.start();
+    vi.advanceTimersByTime(10);
+    expectBodyAt(visible.provider.getSnapshot(), chart.latestBody, 40, 120);
+    visible.provider.dispose();
   });
 });

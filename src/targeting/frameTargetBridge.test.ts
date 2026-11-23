@@ -454,4 +454,28 @@ describe("frame candle target bridge", () => {
       false,
     )).toBe(scanningSnapshot);
   });
+
+  it("ignores a chart frame that another panel covers at the candle", () => {
+    const source = {} as Window;
+    const frame = {
+      contentWindow: source,
+      getBoundingClientRect: () => ({ left: 300, top: 150, width: 600, height: 400 }),
+    };
+    const tradesPanel = { closest: () => null };
+    const envelope = createFrameTargetEnvelope(
+      createTrackingSnapshotAt(112),
+      { scrollX: 0, scrollY: 0 } as Window & typeof globalThis,
+    );
+    const coveredDocument = {
+      querySelectorAll: () => [frame],
+      elementsFromPoint: () => [tradesPanel],
+    } as unknown as Document;
+    const visibleDocument = {
+      querySelectorAll: () => [frame],
+      elementsFromPoint: () => [frame],
+    } as unknown as Document;
+    const parentWindow = { scrollX: 0, scrollY: 0 } as Window & typeof globalThis;
+    expect(projectFrameTargetEnvelope(envelope, source, coveredDocument, parentWindow)).toBeNull();
+    expect(projectFrameTargetEnvelope(envelope, source, visibleDocument, parentWindow)?.target).not.toBeNull();
+  });
 });

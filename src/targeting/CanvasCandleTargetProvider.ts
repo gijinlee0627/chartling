@@ -6,6 +6,7 @@ import {
   type CanvasCandleDetection,
   type CanvasCandleDetectorOptions,
 } from "./canvasCandleDetector";
+import { isCanvasVisibleAt } from "./visibility";
 
 export type AutomaticCandleTargetStatus =
   | "paused"
@@ -715,16 +716,24 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
       const rank = rankDetection(detection, candidate);
       if (rank < MIN_RANK) return null;
       const xScale = crop.width / sample.imageData.width;
+      const rect = restoreSampledBitmapRect(
+        detection.bodyRect,
+        crop,
+        sample.imageData.width,
+        sample.imageData.height,
+      );
+      // Pixels of a chart hidden behind another panel can still be read.
+      // Only a candle the user can actually see at that point counts.
+      const viewportX = clientRect.left + ((rect.x + rect.width / 2) / canvas.width) * clientRect.width;
+      const viewportY = clientRect.top + ((rect.y + rect.height / 2) / canvas.height) * clientRect.height;
+      if (this.targetDocument && !isCanvasVisibleAt(this.targetDocument, canvas, viewportX, viewportY)) {
+        return null;
+      }
       return {
         canvas,
         bitmapWidth: canvas.width,
         bitmapHeight: canvas.height,
-        rect: restoreSampledBitmapRect(
-          detection.bodyRect,
-          crop,
-          sample.imageData.width,
-          sample.imageData.height,
-        ),
+        rect,
         pitch: detection.pitch * xScale,
         confidence: detection.confidence,
         direction: detection.direction,

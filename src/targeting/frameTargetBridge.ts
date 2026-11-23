@@ -1,3 +1,4 @@
+import { isTopmostAt } from "./visibility";
 import {
   createCandleTargetFromBodyRect,
   type AutomaticCandleTargetSnapshot,
@@ -114,6 +115,18 @@ export function projectFrameTargetEnvelope(
   // the authoritative geometry, so the horizontal center and top/bottom
   // sockets cannot drift apart during frame scaling or stale-script handoff.
   const target = bodyRect ? createCandleTargetFromBodyRect(bodyRect) : null;
+  // A preloaded chart frame can sit behind another panel (Binance keeps one
+  // under its trades list). Accept its candle only where the frame is the
+  // topmost element the user actually sees.
+  if (
+    target
+    && !isTopmostAt(
+      parentDocument,
+      target.center.x - finiteOrZero(parentWindow.scrollX),
+      target.center.y - finiteOrZero(parentWindow.scrollY),
+      (element) => element === frame,
+    )
+  ) return null;
 
   return {
     ...snapshot,
