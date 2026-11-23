@@ -202,3 +202,21 @@ describe("live canvas regressions without any site profile", () => {
     },
   );
 });
+
+// Binance Original paints price and volume (with volume MAs) into one
+// bitmap. When the newest price candles are unreadable for a frame, the
+// detector must fall back to an older price candle, never to a volume bar.
+describe("Binance Original price/volume composite", () => {
+  const volumePaneTop = 300;
+
+  it.each([10, 25, 40])("stays in the price pane when the newest %ipx of candles vanish", (cut) => {
+    const bitmap = decode(binanceOriginal);
+    const eraseFrom = bitmap.width - 160 - cut;
+    for (let y = 0; y < 280; y += 1) {
+      bitmap.data.fill(0, (y * bitmap.width + eraseFrom) * 4, (y * bitmap.width + bitmap.width) * 4);
+    }
+    const detection = detectLatestCandleBody(bitmap);
+    expect(detection).not.toBeNull();
+    expect(detection!.bodyRect.y + detection!.bodyRect.height).toBeLessThan(volumePaneTop);
+  });
+});

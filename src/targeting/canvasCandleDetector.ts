@@ -1008,11 +1008,47 @@ function markHistograms(candidates: Candidate[], o: Resolved): void {
 
       const baseline = median(members.map(key));
       const margin = width * 3;
+      // A pronounced histogram (tall bars of widely varying height, like a
+      // volume pane) is unmistakable. Its bars stay excluded even when an
+      // overlay line (volume MA) lends them a stroke on the far side, and
+      // the one-row antialiased band along its baseline goes with them.
+      const pronounced = maxH >= Math.max(12 * o.dpr, minH * 3);
+      const inward = edge === "bottom" ? 1 : -1;
       for (const c of candidates) {
-        if (Math.abs(key(c) - baseline) > tolerance) continue;
         if (c.cx < minX - margin || c.cx > maxX + margin) continue;
+        const thin = c.h <= Math.max(2, Math.round(2 * o.dpr));
+        if (pronounced && thin && Math.abs((edge === "bottom" ? c.y : c.y + c.h) - baseline) <= tolerance + 1) {
+          c.histogram = true;
+          continue;
+        }
+        if (Math.abs(key(c) - baseline) > tolerance) continue;
         if (c.h < minTall || Math.abs(c.w - width) > Math.max(1, o.dpr)) continue;
-        if (wickless(c)) c.histogram = true;
+        const beyondBaseline = inward > 0 ? c.wickDown : c.wickUp;
+        if (wickless(c) || (pronounced && beyondBaseline < minWick)) c.histogram = true;
+      }
+    }
+  }
+
+  // Rows split off a histogram bar (an antialiased edge, or the stretch an
+  // overlay line recolors) touch it with the same x-extent. They belong to
+  // the bar, not to the price series.
+  const bars = candidates.filter((c) => c.histogram);
+  if (bars.length === 0) return;
+  const touchGap = Math.max(1, Math.round(o.dpr));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const c of candidates) {
+      if (c.histogram) continue;
+      for (const bar of bars) {
+        const overlap = Math.min(c.x + c.w, bar.x + bar.w) - Math.max(c.x, bar.x);
+        if (overlap < Math.min(c.w, bar.w) * 0.6) continue;
+        const gap = Math.max(bar.y - (c.y + c.h), c.y - (bar.y + bar.h));
+        if (gap > touchGap) continue;
+        c.histogram = true;
+        bars.push(c);
+        changed = true;
+        break;
       }
     }
   }
@@ -1155,7 +1191,9 @@ function selectLatest(
 
   const gridTolerance = Math.max(0.75 * o.dpr, 1, pitch * 0.2);
   const strictGridTolerance = Math.max(1, pitch * 0.15);
-  const maxJump = Math.max(12 * o.dpr, regionHeight * 0.22);
+  // Gaps and breakouts can move price far between candles, but a much larger
+  // jump usually leaves the price pane (for example into a volume pane).
+  const maxJump = Math.max(12 * o.dpr, regionHeight * 0.35);
   const weakJump = Math.max(3 * o.dpr, width * 2);
   const maxSkip = 6;
 
@@ -1207,6 +1245,33 @@ function selectLatest(
   for (const node of nodes) maxLen = Math.max(maxLen, node.len);
   const requiredLen = Math.min(MIN_CHAIN_LENGTH, maxLen);
   const requiredStrong = Math.min(2, Math.max(1, requiredLen - 1));
+  const histogramEdgeTolerance = Math.max(1, Math.round(o.dpr));
+  const isHistogramChain = (i: number): boolean => {
+    const members: Candidate[] = [];
+    for (let k = i; k >= 0 && members.length < 8; k = nodes[k].prev) members.push(nodes[k].c);
+    if (members.length < 4) return false;
+    let minH = Number.POSITIVE_INFINITY;
+    let maxH = 0;
+    for (const c of members) {
+      minH = Math.min(minH, c.h);
+      maxH = Math.max(maxH, c.h);
+    }
+    if (maxH - minH < 3 * o.dpr) return false;
+    const spread = (edge: (c: Candidate) => number): number => {
+      let lo = Number.POSITIVE_INFINITY;
+      let hi = Number.NEGATIVE_INFINITY;
+      for (const c of members) {
+        lo = Math.min(lo, edge(c));
+        hi = Math.max(hi, edge(c));
+      }
+      return hi - lo;
+    };
+    const minWick = Math.max(2, Math.round(2 * o.dpr));
+    const bareBeyond = (side: (c: Candidate) => number) =>
+      members.filter((c) => side(c) < minWick).length >= members.length * 0.75;
+    return (spread((c) => c.y + c.h) <= histogramEdgeTolerance && bareBeyond((c) => c.wickDown))
+      || (spread((c) => c.y) <= histogramEdgeTolerance && bareBeyond((c) => c.wickUp));
+  };
   const eligible = (i: number): boolean => {
     const node = nodes[i];
     if (node.len < requiredLen || node.strongCount < requiredStrong) return false;
@@ -1217,6 +1282,10 @@ function selectLatest(
       node.chromaticCount < node.len * 0.5
       && (node.len < MONOCHROME_MIN_CHAIN || node.strongCount < node.len * 0.5)
     ) return false;
+    // A chain whose recent members share one bottom (or top) edge while their
+    // heights vary is a histogram such as volume, even if the per-bar
+    // baseline test missed it. Price candles do not line up that way.
+    if (isHistogramChain(i)) return false;
     // Weak bodies (wickless dojis) can extend a series by at most two slots;
     // they cannot form or carry the series by themselves.
     let trailingWeak = 0;

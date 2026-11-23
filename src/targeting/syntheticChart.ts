@@ -13,6 +13,11 @@ export interface SyntheticChartOptions {
   readonly width?: number;
   readonly height?: number;
   readonly dpr?: number;
+  /**
+   * Adds conditions common on live pages: zoomed-out dense candles, price
+   * gaps between sessions, and a breakout move in the newest candles.
+   */
+  readonly stress?: boolean;
 }
 
 export interface SyntheticChart {
@@ -20,6 +25,8 @@ export interface SyntheticChart {
   readonly latestBody: BitmapRect;
   readonly pitch: number;
   readonly description: string;
+  /** Top of the volume pane in bitmap pixels, or the bitmap height when absent. */
+  readonly volumeTop: number;
 }
 
 type Rgba = readonly [number, number, number, number];
@@ -135,15 +142,23 @@ export function renderSyntheticChart(options: SyntheticChartOptions): SyntheticC
   const palette = random.pick(PALETTES);
   const canvas = new Canvas(width, height, theme.background);
 
-  const candleWidth = random.pick([3, 5, 5, 7, 9, 11]) * dpr;
-  const pitch = candleWidth + random.int(1, Math.max(2, Math.round(candleWidth * 0.8))) * dpr;
+  const stress = options.stress === true;
+  const dense = stress && random.chance(0.3);
+  const candleWidth = (dense ? random.pick([2, 3, 3]) : random.pick([3, 5, 5, 7, 9, 11])) * dpr;
+  const pitch = candleWidth
+    + (dense ? random.int(1, 2) : random.int(1, Math.max(2, Math.round(candleWidth / dpr * 0.8)))) * dpr;
+  const finalBreakout = stress && random.chance(0.35);
+  const gapChance = stress ? 0.04 : 0;
   const hasAxis = random.chance(0.5);
   const axisWidth = hasAxis ? random.int(56, 80) * dpr : 0;
   const plotRight = width - axisWidth;
   const hasVolume = random.chance(0.6);
   const volumeHeight = hasVolume ? Math.round(height * 0.22) : 0;
   const priceTop = Math.round(10 * dpr);
-  const priceBottom = height - volumeHeight - Math.round((hasVolume ? 14 : 8) * dpr);
+  const tightPanes = stress && hasVolume && random.chance(0.6);
+  const priceBottom = height - volumeHeight - Math.round((hasVolume ? (tightPanes ? 5 : 14) : 8) * dpr);
+  const volumeMa = stress && hasVolume && random.chance(0.7);
+  const volumeMaPoints: Array<[number, number]> = [];
   const rightMargin = random.int(0, 4) * pitch + random.int(2, 8) * dpr;
   const neutralDojis = random.chance(0.3);
 
@@ -162,9 +177,13 @@ export function renderSyntheticChart(options: SyntheticChartOptions): SyntheticC
   let price = 100;
   const volatility = random.pick([0.4, 0.8, 1.5]);
   for (let i = 0; i < count; i += 1) {
+    // A session gap opens the candle away from the previous close.
+    if (random.chance(gapChance)) price += (random.chance(0.5) ? 1 : -1) * volatility * random.int(4, 10);
     const open = price;
     let close = open + (random.next() - 0.5) * volatility * 2 + (random.chance(0.03) ? (random.next() - 0.5) * 12 : 0);
+    if (finalBreakout && i >= count - random.int(1, 3)) close = open + (random.chance(0.5) ? 1 : -1) * volatility * random.int(6, 14);
     if (random.chance(0.08)) close = open;
+
     const high = Math.max(open, close) + (random.chance(0.15) ? 0 : random.next() * volatility);
     const low = Math.min(open, close) - (random.chance(0.15) ? 0 : random.next() * volatility);
     candles.push({ open, close, high, low, volume: 0.1 + random.next() });
@@ -200,7 +219,24 @@ export function renderSyntheticChart(options: SyntheticChartOptions): SyntheticC
 
     if (hasVolume) {
       const barHeight = Math.max(1, Math.round(c.volume * (volumeHeight - 6 * dpr)));
+      volumeMaPoints.push([centers[centers.length - 1], height - barHeight - Math.round(2 * dpr)]);
       canvas.fillRect(x, height - barHeight - Math.round(2 * dpr), candleWidth, barHeight, color);
+    }
+  }
+
+  // A volume moving average drawn over the volume bars (Binance style).
+  if (volumeMa) {
+    const smoothed = volumeMaPoints.map((_, i) => {
+      let sum = 0;
+      let n = 0;
+      for (let k = Math.max(0, i - 6); k <= i; k += 1) {
+        sum += volumeMaPoints[k][1];
+        n += 1;
+      }
+      return [volumeMaPoints[i][0], sum / n] as [number, number];
+    });
+    for (let i = 1; i < smoothed.length; i += 1) {
+      canvas.line(smoothed[i - 1][0], smoothed[i - 1][1], smoothed[i][0], smoothed[i][1], 1.5 * dpr, [92, 192, 222, 255]);
     }
   }
 
@@ -250,8 +286,10 @@ export function renderSyntheticChart(options: SyntheticChartOptions): SyntheticC
     bitmap: { width, height, data: canvas.data },
     latestBody,
     pitch,
+    volumeTop: hasVolume ? height - volumeHeight : height,
     description: `seed=${options.seed} ${theme.name} ${palette.name} w=${candleWidth} p=${pitch} dpr=${dpr}`
-      + ` axis=${hasAxis} volume=${hasVolume} ma=${maCount} neutralDoji=${neutralDojis}`,
+      + ` axis=${hasAxis} volume=${hasVolume} ma=${maCount} neutralDoji=${neutralDojis}`
+      + (stress ? ` tight=${tightPanes} volMA=${volumeMa}` : ""),
   };
 }
 

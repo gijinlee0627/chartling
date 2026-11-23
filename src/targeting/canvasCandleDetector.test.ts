@@ -228,3 +228,46 @@ describe("detectLatestCandleBody: synthetic chart corpus", () => {
     expect(gross / seeds).toBeLessThanOrEqual(maxGross);
   }, 60_000);
 });
+
+describe("detectLatestCandleBody: volume pane directly below the price pane", () => {
+  it("does not move into volume bars split by antialiasing and a volume MA", () => {
+    const scene = new Scene(420, 300);
+    const bodies = series(scene, 340, 20);
+    for (let i = 0; i < 20; i += 1) {
+      const x = 340 - (19 - i) * 11;
+      const height = 12 + ((i * 23) % 70);
+      const top = 290 - height;
+      const color = i % 2 === 0 ? GREEN : RED;
+      scene.rect(x, top, 7, height, color);
+      // Antialiased top and bottom rows in a lighter shade split off the bar.
+      scene.rect(x, top - 1, 7, 1, [color[0] + 10, color[1] + 60, color[2] + 60]);
+      scene.rect(x, 290, 7, 1, [color[0] - 30, color[1] - 30, color[2] - 30]);
+      // A volume moving average lends some bars a stroke above them.
+      scene.rect(x + 3, top - 6, 1, 5, [92, 192, 222]);
+    }
+    const last = bodies[bodies.length - 1];
+    const detection = detectLatestCandleBody(scene.bitmap);
+    expect(detection?.bodyRect.x).toBe(last.x);
+    expect(detection?.bodyRect.y).toBe(last.y);
+  });
+
+  it.each([1, 2])("stays in the price pane on stressed charts at DPR %i", (dpr) => {
+    // Tight panes, volume MAs, dense zoomed-out candles, gaps and breakouts.
+    const seeds = dpr === 1 ? 120 : 50;
+    let inVolume = 0;
+    let exact = 0;
+    for (let seed = 1; seed <= seeds; seed += 1) {
+      const chart = renderSyntheticChart({ seed: 300_000 + seed + dpr * 7_000, dpr, stress: true });
+      const detection = detectLatestCandleBody(chart.bitmap, { devicePixelRatio: dpr });
+      if (!detection) continue;
+      const got = detection.bodyRect;
+      const expected = chart.latestBody;
+      if (got.y >= chart.volumeTop - 2) inVolume += 1;
+      if (Math.abs(got.x + got.width / 2 - (expected.x + expected.width / 2)) <= Math.max(1, expected.width * 0.25)) {
+        exact += 1;
+      }
+    }
+    expect(inVolume / seeds).toBeLessThanOrEqual(0.01);
+    expect(exact / seeds).toBeGreaterThanOrEqual(0.85);
+  }, 60_000);
+});
