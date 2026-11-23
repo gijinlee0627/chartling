@@ -85,6 +85,13 @@ interface CanvasCandidate {
   readonly isPriceLayer: boolean;
   /** Visible canvas area as a fraction of the viewport. */
   readonly areaRatio: number;
+  /**
+   * Every visible canvas stacked at the same place in the same chart widget,
+   * in paint order (the candidate included). Charts often paint history and
+   * the live candles on different layers; reading the composite sees what
+   * the user sees.
+   */
+  layers: HTMLCanvasElement[];
 }
 
 interface CanvasReading {
@@ -580,12 +587,25 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
   private discoverCandidates(now: number): void {
     const targetDocument = this.targetDocument;
     if (!targetDocument) return;
-    const candidates: CanvasCandidate[] = [];
-    for (const canvas of collectOpenShadowCanvases(targetDocument)) {
+    const allCanvases = collectOpenShadowCanvases(targetDocument)
+      .filter((canvas) => canvas.isConnected && !this.isExtensionCanvas(canvas));
+    const scoredCandidates: CanvasCandidate[] = [];
+    for (const canvas of allCanvases) {
       const scored = this.scoreCanvas(canvas);
-      if (scored) candidates.push(scored);
+      if (scored) scoredCandidates.push(scored);
     }
-    candidates.sort((a, b) => Number(b.isPriceLayer) - Number(a.isPriceLayer) || b.score - a.score);
+    scoredCandidates.sort((a, b) => Number(b.isPriceLayer) - Number(a.isPriceLayer) || b.score - a.score);
+    // One candidate per layer stack; the best-ranked layer represents it.
+    const candidates: CanvasCandidate[] = [];
+    const claimed = new Set<HTMLCanvasElement>();
+    for (const candidate of scoredCandidates) {
+      if (claimed.has(candidate.canvas)) continue;
+      candidate.layers = allCanvases.filter((canvas) => (
+        canvas === candidate.canvas || (isSameLayerStack(canvas, candidate.canvas) && this.isPainted(canvas))
+      ));
+      for (const layer of candidate.layers) claimed.add(layer);
+      candidates.push(candidate);
+    }
     // A structurally proven price layer (Binance `scene`, a TradingView price
     // pane) is the chart. Side panels such as an order book must never
     // compete with it.
@@ -636,6 +656,7 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
       canvas,
       isPriceLayer,
       areaRatio,
+      layers: [canvas],
       score: areaRatio * 5
         + (aspect >= 1.25 ? 1 : Math.max(0, aspect - 0.5))
         + (/chart|candle|trading|series|plot|pane|kline|tv-/.test(hints) ? 1 : 0)
@@ -655,6 +676,15 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
     return typeof ShadowRoot !== "undefined"
       && root instanceof ShadowRoot
       && root.host.hasAttribute("data-chartling-extension");
+  }
+
+  private isPainted(canvas: HTMLCanvasElement): boolean {
+    if (canvas.width <= 0 || canvas.height <= 0) return false;
+    const style = this.targetWindow?.getComputedStyle(canvas);
+    return !style
+      || (style.display !== "none"
+        && style.visibility !== "hidden"
+        && Number.parseFloat(style.opacity || "1") > 0.01);
   }
 
   /**
@@ -698,7 +728,7 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
         targetWindow.innerHeight,
       );
       if (!crop) return null;
-      const sample = this.readCroppedBitmap(canvas, crop, clientRect);
+      const sample = this.readCroppedBitmap(candidate, crop, clientRect);
       if (!sample) return null;
 
       const tracked = this.stabilizer.tracked;
@@ -749,6 +779,23 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
   }
 
   private readCroppedBitmap(
+    candidate: CanvasCandidate,
+    crop: BitmapRect,
+    clientRect: DOMRect,
+  ): { imageData: ImageData; effectiveDpr: number } | null {
+    try {
+      return this.readLayers(candidate.layers, candidate.canvas, crop, clientRect);
+    } catch (error) {
+      // One cross-origin layer taints the composite; fall back to the base.
+      if (!isSecurityError(error) || candidate.layers.length <= 1) throw error;
+      this.scratchNeedsReset = true;
+      candidate.layers = [candidate.canvas];
+      return this.readLayers(candidate.layers, candidate.canvas, crop, clientRect);
+    }
+  }
+
+  private readLayers(
+    layers: readonly HTMLCanvasElement[],
     source: HTMLCanvasElement,
     crop: BitmapRect,
     clientRect: DOMRect,
@@ -775,7 +822,22 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
     context.globalCompositeOperation = "source-over";
     context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, sampleWidth, sampleHeight);
-    context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, sampleWidth, sampleHeight);
+    for (const layer of layers) {
+      // Layers may use different backing resolutions; map the crop into each.
+      const sx = layer.width / source.width;
+      const sy = layer.height / source.height;
+      context.drawImage(
+        layer,
+        crop.x * sx,
+        crop.y * sy,
+        crop.width * sx,
+        crop.height * sy,
+        0,
+        0,
+        sampleWidth,
+        sampleHeight,
+      );
+    }
     return {
       imageData: context.getImageData(0, 0, sampleWidth, sampleHeight),
       effectiveDpr: Math.max(0.25, nativeDpr * (sampleWidth / crop.width)),
@@ -1068,6 +1130,28 @@ function hasSameSizeCanvasSibling(canvas: HTMLCanvasElement): boolean {
     && sibling.tagName === "CANVAS"
     && (sibling as HTMLCanvasElement).width === canvas.width
     && (sibling as HTMLCanvasElement).height === canvas.height);
+}
+
+/**
+ * True when two canvases are layers of one chart: the same on-screen box,
+ * inside a shared ancestor no more than two levels up.
+ */
+export function isSameLayerStack(a: HTMLCanvasElement, b: HTMLCanvasElement): boolean {
+  if (a === b) return true;
+  const ra = a.getBoundingClientRect();
+  const rb = b.getBoundingClientRect();
+  if (
+    Math.abs(ra.left - rb.left) > 1
+    || Math.abs(ra.top - rb.top) > 1
+    || Math.abs(ra.width - rb.width) > 1
+    || Math.abs(ra.height - rb.height) > 1
+  ) return false;
+  let ancestor: Element | null = a.parentElement;
+  for (let depth = 0; ancestor && depth < 2; depth += 1) {
+    if (ancestor.contains(b)) return true;
+    ancestor = ancestor.parentElement;
+  }
+  return false;
 }
 
 export interface CanvasElementClassification {

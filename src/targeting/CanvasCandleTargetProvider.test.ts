@@ -249,8 +249,27 @@ interface ExtraCanvas {
   readonly className: string;
 }
 
-function fakeCanvas(bitmap: () => RgbaBitmap, rect: () => ReturnType<typeof domRect>, className: string) {
+function fakeWidget() {
+  const members: object[] = [];
   return {
+    members,
+    id: "",
+    className: "chart-widget",
+    tagName: "DIV",
+    parentElement: null,
+    get children() { return members; },
+    getAttribute: () => null,
+    contains: (element: object) => members.includes(element),
+  };
+}
+
+function fakeCanvas(
+  bitmap: () => RgbaBitmap,
+  rect: () => ReturnType<typeof domRect>,
+  className: string,
+  widget: ReturnType<typeof fakeWidget>,
+) {
+  const canvas = {
     get width() { return bitmap().width; },
     get height() { return bitmap().height; },
     get pixels() { return bitmap(); },
@@ -258,13 +277,15 @@ function fakeCanvas(bitmap: () => RgbaBitmap, rect: () => ReturnType<typeof domR
     id: "",
     className,
     tagName: "CANVAS",
-    parentElement: null,
+    parentElement: widget,
     shadowRoot: null,
     getAttribute: () => null,
     closest: () => null,
     getRootNode: () => null,
     getBoundingClientRect: rect,
   };
+  widget.members.push(canvas);
+  return canvas;
 }
 
 function createFakeChartPage(
@@ -279,10 +300,12 @@ function createFakeChartPage(
   const page: { bitmap: RgbaBitmap } = { bitmap: initial };
   const cssWidth = initial.width / layout.dpr;
   const cssHeight = initial.height / layout.dpr;
+  const widget = fakeWidget();
   const chartCanvas = fakeCanvas(
     () => page.bitmap,
     () => domRect(layout.left, layout.top, cssWidth, cssHeight),
     page$.className,
+    widget,
   );
   const canvases = [
     chartCanvas,
@@ -290,6 +313,7 @@ function createFakeChartPage(
       () => extra.bitmap,
       () => domRect(extra.left, extra.top, extra.bitmap.width, extra.bitmap.height),
       extra.className,
+      widget,
     )),
   ];
   let drawn: { source: { pixels: RgbaBitmap }; sx: number; sy: number; sw: number; sh: number; dw: number; dh: number } | null = null;
@@ -501,5 +525,34 @@ describe("CanvasCandleTargetProvider on a live chart page", () => {
     vi.advanceTimersByTime(10);
     expectBodyAt(visible.provider.getSnapshot(), chart.latestBody, 40, 120);
     visible.provider.dispose();
+  });
+
+  it("reads live candles painted on a separate layer above the history", () => {
+    // Charts often cache history on one canvas and paint the live candles on
+    // another layer stacked on top. Reading only the base layer would report
+    // the candle just before the live ones: a "middle" candle.
+    vi.useFakeTimers();
+    const chart = renderSyntheticChart({ seed: 5, width: 640, height: 320 });
+    const { width, height, data } = chart.bitmap;
+    const split = chart.latestBody.x - chart.pitch * 2;
+    const history = new Uint8ClampedArray(data);
+    const live = new Uint8ClampedArray(data.length);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = Math.floor(split); x < width; x += 1) {
+        const i = (y * width + x) * 4;
+        live.set(data.subarray(i, i + 4), i);
+        history.fill(0, i, i + 4);
+      }
+    }
+    const page = createFakeChartPage(
+      { width, height, data: history },
+      undefined,
+      [{ bitmap: { width, height, data: live }, left: 40, top: 120, className: "mark" }],
+      { href: "https://www.binance.com/en/trade/NVDA_USDT", className: "scene" },
+    );
+    page.provider.start();
+    vi.advanceTimersByTime(10);
+    expectBodyAt(page.provider.getSnapshot(), chart.latestBody, 40, 120);
+    page.provider.dispose();
   });
 });
