@@ -592,14 +592,9 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
     if (!targetWindow || !canvas.isConnected || this.isExtensionCanvas(canvas)) return null;
     if (canvas.width <= 0 || canvas.height <= 0) return null;
 
-    const ownHints = canvasOwnHintText(canvas);
-    const ownRole = classifyCanvasRoleHintText(ownHints);
-    const layerKind = classifyBinanceCanvasLayer(
-      canvas.getAttribute("data-name"),
-      this.usesBinanceCanvasLayers ? ownHints : "",
-      hasChartLabeledPaneTopSibling(canvas),
-      isTradingViewChartAccessibilityLabel(canvas.getAttribute("aria-label")),
-      hasSameSizeCanvasSibling(canvas),
+    const { layerKind, ownRole, role, isPriceLayer } = classifyCanvasElement(
+      canvas,
+      this.usesBinanceCanvasLayers,
     );
     if (layerKind === "non-data" || ownRole.nonDataLayerHint) return null;
 
@@ -619,11 +614,8 @@ export class CanvasCandleTargetProvider implements CandleTargetProvider {
       || Number.parseFloat(style.opacity || "1") <= 0.01
     ) return null;
 
-    const role = classifyCanvasRoleHintText(canvasHintText(canvas));
     // Explicit indicator panes (volume, RSI, MACD...) never carry price candles.
     if (role.indicatorHint && !role.priceSeriesHint) return null;
-    const isPriceLayer = layerKind === "tradingview-price-pane"
-      || (this.usesBinanceCanvasLayers && layerKind === "original-price-scene");
     const areaRatio = Math.min(1, (visibleWidth * visibleHeight) / (viewportWidth * viewportHeight));
     const aspect = rect.width / Math.max(1, rect.height);
     const hints = canvasHintText(canvas);
@@ -833,7 +825,7 @@ export function rankDetection(
 }
 
 /** Finds canvases in the page and in open Shadow DOM roots. */
-function collectOpenShadowCanvases(targetDocument: Document): HTMLCanvasElement[] {
+export function collectOpenShadowCanvases(targetDocument: Document): HTMLCanvasElement[] {
   const canvases = new Set<HTMLCanvasElement>();
   const roots: Array<Document | ShadowRoot> = [targetDocument];
   const seen = new Set<Document | ShadowRoot>();
@@ -1048,6 +1040,40 @@ function hasSameSizeCanvasSibling(canvas: HTMLCanvasElement): boolean {
     && sibling.tagName === "CANVAS"
     && (sibling as HTMLCanvasElement).width === canvas.width
     && (sibling as HTMLCanvasElement).height === canvas.height);
+}
+
+export interface CanvasElementClassification {
+  readonly layerKind: BinanceCanvasLayerKind;
+  readonly ownRole: CanvasRoleEvidence;
+  readonly role: CanvasRoleEvidence;
+  readonly isPriceLayer: boolean;
+}
+
+/** Structural role of a canvas element, shared by discovery and diagnostics. */
+export function classifyCanvasElement(
+  canvas: HTMLCanvasElement,
+  usesBinanceCanvasLayers: boolean,
+): CanvasElementClassification {
+  const ownHints = canvasOwnHintText(canvas);
+  const layerKind = classifyBinanceCanvasLayer(
+    canvas.getAttribute("data-name"),
+    usesBinanceCanvasLayers ? ownHints : "",
+    hasChartLabeledPaneTopSibling(canvas),
+    isTradingViewChartAccessibilityLabel(canvas.getAttribute("aria-label")),
+    hasSameSizeCanvasSibling(canvas),
+  );
+  return {
+    layerKind,
+    ownRole: classifyCanvasRoleHintText(ownHints),
+    role: classifyCanvasRoleHintText(canvasHintText(canvas)),
+    isPriceLayer: layerKind === "tradingview-price-pane"
+      || (usesBinanceCanvasLayers && layerKind === "original-price-scene"),
+  };
+}
+
+/** True when a document (or the page embedding its frame) is Binance. */
+export function usesBinanceCanvasLayersForDocument(targetDocument: Document): boolean {
+  return hasSiteHostname(targetDocument.location?.href, targetDocument.referrer, "binance.com");
 }
 
 /** TradingView localizes the chart overlay's accessibility label. */

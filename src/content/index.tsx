@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "../overlay/App";
 import { startFrameTargetReporter } from "./frameTargetReporter";
+import { installFrameCaptureResponder } from "../diagnostics/canvasCapture";
 import styles from "../overlay/styles.css?inline";
 
 const HOST_ID = "chartling-extension-root-v1";
@@ -42,4 +43,5 @@ if (window.top === window) {
   mountChartling();
 } else {
   startFrameTargetReporter();
+  installFrameCaptureResponder();
 }

@@ -25,6 +25,7 @@ import { useCharacterPack } from "../hooks/useCharacterPack";
 import { usePersistentSettings } from "../hooks/usePersistentSettings";
 import { useViewportState } from "../hooks/useViewportState";
 import type { CompanionSettings } from "../storage/settings";
+import { captureAllFrames, downloadCapture } from "../diagnostics/canvasCapture";
 
 interface AppProps {
   overlayHost: HTMLElement;
@@ -173,6 +174,17 @@ export function App({ overlayHost }: AppProps) {
     enabled: hydrated && settings.attached,
     overlayHost
   });
+  const [captureState, setCaptureState] = useState<"idle" | "busy" | "done" | "error">("idle");
+  const runCapture = useCallback(() => {
+    setCaptureState("busy");
+    captureAllFrames(overlayHost, automaticTarget)
+      .then((payload) => {
+        downloadCapture(payload, overlayHost);
+        setCaptureState("done");
+      })
+      .catch(() => setCaptureState("error"))
+      .finally(() => window.setTimeout(() => setCaptureState("idle"), 2_500));
+  }, [overlayHost, automaticTarget]);
   const candleAnchors = useMemo(
     () => automaticTarget.target
       ? getCandleAnchors(automaticTarget.target, {
@@ -262,6 +274,8 @@ export function App({ overlayHost }: AppProps) {
         onToggleAttachment={() => updateSettings({ attached: !settings.attached })}
         onToggleCharacter={() => updateSettings({ characterVisible: !settings.characterVisible })}
         onToggleDebug={() => updateSettings({ debug: !settings.debug })}
+        onCapture={runCapture}
+        captureState={captureState}
         onToggleCollapsed={() => updateSettings({ controllerCollapsed: !settings.controllerCollapsed })}
         onScaleChange={(scale) => updateSettings({ scale })}
         onSpeedChange={(speed) => updateSettings({ speed })}

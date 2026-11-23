@@ -29,6 +29,9 @@ interface ControlPanelProps {
   onToggleAttachment: () => void;
   onToggleCharacter: () => void;
   onToggleDebug: () => void;
+  /** Saves a diagnostic capture of the page's charts (shown in DEBUG only). */
+  onCapture?: () => void;
+  captureState?: "idle" | "busy" | "done" | "error";
   onToggleCollapsed: () => void;
   onScaleChange: (scale: number) => void;
   onSpeedChange: (speed: number) => void;
@@ -73,6 +76,8 @@ export function ControlPanel({
   onToggleAttachment,
   onToggleCharacter,
   onToggleDebug,
+  onCapture,
+  captureState = "idle",
   onToggleCollapsed,
   onScaleChange,
   onSpeedChange,
@@ -252,6 +257,27 @@ export function ControlPanel({
               {settings.characterVisible ? "HIDE PET" : "SHOW PET"}
             </button>
           </div>
+
+          {settings.debug && onCapture && (
+            <div className="utility-row">
+              <button
+                type="button"
+                className="utility-button"
+                disabled={captureState === "busy"}
+                onClick={onCapture}
+                title="Save the chart pixels and detection result to a local file for diagnosis"
+              >
+                <span aria-hidden="true">⬇</span>
+                {captureState === "busy"
+                  ? "CAPTURING…"
+                  : captureState === "done"
+                    ? "SAVED ✓"
+                    : captureState === "error"
+                      ? "CAPTURE FAILED"
+                      : "CAPTURE"}
+              </button>
+            </div>
+          )}
 
           {loadError && <div className="error-message" role="alert">{loadError}</div>}
           <p className="safety-note">Visual companion only · No trading actions or advice</p>
